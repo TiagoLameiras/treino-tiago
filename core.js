@@ -161,6 +161,36 @@
     }
     return "";
   }
+  const setFields = ["reps", "weight", "seconds", "minutes", "distance"];
+  const blank = (value) => value === "" || value == null;
+  function fillSet(set, suggestion, type) {
+    const result = { ...set };
+    const fields =
+      type === "forca"
+        ? ["reps", "weight"]
+        : [type === "tempo" ? "seconds" : "minutes"];
+    if (suggestion)
+      for (const k of fields)
+        if (blank(result[k]) && !blank(suggestion[k])) result[k] = suggestion[k];
+    return result;
+  }
+  function completeSet(entry, index, suggestion) {
+    const set = fillSet(entry.sets[index], suggestion, entry.type);
+    const error = validateSet(set, entry.type);
+    if (error) return error;
+    delete set.auto;
+    entry.sets[index] = { ...set, done: true };
+    const next = entry.sets[index + 1];
+    if (
+      next &&
+      !next.done &&
+      (next.auto || setFields.every((k) => blank(next[k])))
+    ) {
+      for (const k of setFields) next[k] = set[k] ?? "";
+      next.auto = true;
+    }
+    return "";
+  }
   function validateData(data) {
     assert(
       data &&
@@ -353,7 +383,10 @@
     assert(dateOK(s.date), "Escolha uma data válida.");
     const result = clone(s);
     result.entries = result.entries
-      .map((e) => ({ ...e, sets: e.sets.filter((set) => set.done) }))
+      .map((e) => ({
+        ...e,
+        sets: e.sets.filter((set) => set.done).map(({ auto, ...set }) => set),
+      }))
       .filter((e) => e.sets.length);
     assert(
       result.entries.length || s.workout.exercises.length === 0,
@@ -399,6 +432,49 @@
             String(b.session.startedAt || b.session.updatedAt),
           ),
       );
+  }
+  function exerciseOptions(data, today = localDate()) {
+    const recorded = new Map();
+    for (const s of data.sessions)
+      if (s.date <= today)
+        for (const e of s.entries)
+          recorded.set(e.exerciseId + "|" + e.type, {
+            id: e.exerciseId,
+            name: e.exerciseName,
+            type: e.type,
+            avulso: s.kind === "cardio",
+          });
+    const seen = new Set(),
+      groups = [],
+      pending = [];
+    for (const w of cycle(data).workouts) {
+      const items = [];
+      for (const e of w.exercises) {
+        const key = e.id + "|" + e.type;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        (recorded.has(key) ? items : pending).push({
+          key,
+          id: e.id,
+          name: e.name,
+          type: e.type,
+        });
+      }
+      if (items.length) groups.push({ label: w.name, items });
+    }
+    const others = [...recorded]
+      .filter(([key]) => !seen.has(key))
+      .map(([key, e]) => ({ key, ...e }))
+      .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+    const strip = ({ avulso, ...item }) => item;
+    const avulsos = others.filter((e) => e.avulso).map(strip),
+      outside = others.filter((e) => !e.avulso).map(strip);
+    if (avulsos.length) groups.push({ label: "Cardio avulso", items: avulsos });
+    if (outside.length)
+      groups.push({ label: "Fora da ficha atual", items: outside });
+    if (pending.length)
+      groups.push({ label: "Ainda sem registros", items: pending });
+    return groups;
   }
   function saveCardio(data, input, id = null) {
     const activity = String(input.activity || "").trim();
@@ -679,6 +755,8 @@
     migrate,
     validatePlan,
     validateSet,
+    fillSet,
+    completeSet,
     validateData,
     load,
     cycle,
@@ -689,6 +767,7 @@
     finish,
     saveCardio,
     exerciseRecords,
+    exerciseOptions,
     volume,
     maxWeight,
     shiftDate,

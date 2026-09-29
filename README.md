@@ -52,6 +52,17 @@ O documento é lido no próprio aparelho. A biblioteca fflate 0.8.2 está inclu�
 - **Backup:** após sete dias sem exportar (ou sete dias após abrir esta versão pela primeira vez), a home mostra um lembrete se houver histórico salvo. Não aparece durante uma sessão em andamento. **Depois** adia por três dias, inclusive após fechar/reabrir o app; uma nova exportação reinicia o prazo. O app inicia o download e não consegue confirmar se o usuário guardou o arquivo. Sem notificações externas ou backup automático.
 - **Períodos:** Geral e Por exercício usam hoje mais os N−1 dias anteriores; registros futuros não entram nos relatórios. Textos secundários de séries, histórico e comparações têm tamanho e contraste maiores.
 
+## Registro rápido durante o treino (2.4)
+
+- **Valor anterior no campo:** cada série mostra em cinza o resultado da mesma série no treino anterior. Tocar em ✓ com campos vazios grava esses valores; campos digitados prevalecem.
+- **Próxima série preenchida:** ao concluir uma série, a seguinte recebe os mesmos valores se ainda estiver vazia. Se a série concluída for corrigida, a próxima acompanha enquanto não tiver sido editada. Valores digitados não são sobrescritos.
+- **Exercício concluído recolhe:** com todas as séries marcadas, o exercício vira uma linha com o resumo e a tela rola para o próximo pendente. Tocar na linha reabre; Recolher fecha. Ao editar um registro antigo, tudo fica aberto.
+- **Finalizar com séries faltando:** pede confirmação e informa quantas séries serão salvas.
+- **Leitura das séries:** repetições antes da carga em todo o app (ex.: 8 × 60 kg), na mesma ordem dos campos.
+- **Tela ligada (opcional):** em Ajustes, mantém a tela acesa só com treino em andamento e app aberto. Desligada por padrão; depende do suporte do navegador.
+- **Ajustes:** salvos automaticamente a cada mudança e ao fechar. Valores fora do limite mostram aviso e mantêm o anterior.
+- **Evolução por exercício:** lista agrupada pelos treinos da ficha atual, com os exercícios já registrados primeiro; depois Cardio avulso, exercícios fora da ficha atual e os ainda sem registros.
+
 ## Offline e atualizações
 
 O service worker prepara os arquivos do app após uma abertura com conexão, incluindo o modelo TXT e as dependências locais. Ativos usam rede com fallback para cache. A atualização de versão limpa apenas caches com o prefixo deste app; não toca nos registros. A versão original v1 pode exigir fechar e reabrir o app conectado para carregar a atualização.

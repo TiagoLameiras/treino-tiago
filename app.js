@@ -45,7 +45,10 @@ let data,
   pendingBackup = null,
   installEvent = null,
   undoAction = null,
-  toastTimeout = null;
+  toastTimeout = null,
+  wakeLock = null,
+  wakeLockBusy = false;
+const expandedExercises = new Set();
 try {
   data = C.load(localStorage, DEFAULT_PLAN);
   localStorage.setItem(C.KEY, JSON.stringify(data));
@@ -134,6 +137,60 @@ function render() {
   })[tab]();
   if (tab === "fichas") renderArchivedWorkouts();
   tick();
+  syncWakeLock();
+}
+function renderInPlace() {
+  const y = window.scrollY;
+  render();
+  window.scrollTo(0, y);
+}
+function scrollToNextExercise(i) {
+  const entries = data.activeSession.entries,
+    order = [...entries.keys()];
+  const next = order
+    .slice(i + 1)
+    .concat(order.slice(0, i))
+    .find((k) => !entries[k].sets.every((v) => v.done));
+  const target =
+    next === undefined
+      ? $("session-notes")?.closest("label")
+      : $("exercise-" + next);
+  target?.scrollIntoView({
+    behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+      ? "auto"
+      : "smooth",
+    block: "start",
+  });
+}
+function wantsWakeLock() {
+  return Boolean(
+    data?.settings.keepAwake &&
+    data.activeSession?.runningSince &&
+    document.visibilityState === "visible" &&
+    "wakeLock" in navigator,
+  );
+}
+async function syncWakeLock() {
+  if (wakeLockBusy) return;
+  wakeLockBusy = true;
+  try {
+    if (wantsWakeLock() && !wakeLock) {
+      const lock = await navigator.wakeLock.request("screen");
+      lock.addEventListener("release", () => {
+        if (wakeLock === lock) wakeLock = null;
+      });
+      wakeLock = lock;
+    }
+    if (!wantsWakeLock() && wakeLock) {
+      const lock = wakeLock;
+      wakeLock = null;
+      await lock.release();
+    }
+  } catch {
+    // Sem permissão ou sem suporte: a tela segue o padrão do aparelho.
+  } finally {
+    wakeLockBusy = false;
+  }
 }
 function weekDays() {
   const start = new Date();
@@ -200,10 +257,10 @@ function setText(set, type) {
   if (type === "tempo") return `${fmt(Number(set.seconds) || 0)} s`;
   if (type === "cardio")
     return `${fmt(Number(set.minutes) || 0)} min${set.distance !== "" && set.distance != null ? " · " + fmt(Number(set.distance)) + " km" : ""}`;
-  return `${set.weight === "" || set.weight == null ? "—" : fmt(Number(set.weight))} kg × ${set.reps === "" || set.reps == null ? "—" : fmt(Number(set.reps))}`;
+  return `${set.reps === "" || set.reps == null ? "—" : fmt(Number(set.reps))} × ${set.weight === "" || set.weight == null ? "—" : fmt(Number(set.weight))} kg`;
 }
-function setInput(entryIndex, setIndex, key, value, label, step = "1") {
-  return `<label><span>${label}</span><input aria-label="${label}, série ${setIndex + 1}, ${esc(data.activeSession.entries[entryIndex].exerciseName)}" data-entry="${entryIndex}" data-set="${setIndex}" data-field="${key}" type="text" inputmode="${step === "1" ? "numeric" : "decimal"}" value="${esc(value ?? "")}" placeholder="—"></label>`;
+function setInput(entryIndex, setIndex, key, value, label, step = "1", hint) {
+  return `<label><span>${label}</span><input aria-label="${label}, série ${setIndex + 1}, ${esc(data.activeSession.entries[entryIndex].exerciseName)}" data-entry="${entryIndex}" data-set="${setIndex}" data-field="${key}" type="text" inputmode="${step === "1" ? "numeric" : "decimal"}" value="${esc(value ?? "")}" placeholder="${hint === "" || hint == null ? "—" : esc(hint)}"></label>`;
 }
 function sessionHTML(s) {
   const total = s.entries.reduce((n, e) => n + e.sets.length, 0),
@@ -226,9 +283,18 @@ function exerciseHTML(entry, i, s) {
     rest: "",
     notes: "",
   };
+  const complete =
+    !s.editing && entry.sets.length > 0 && entry.sets.every((v) => v.done);
+  if (complete && !expandedExercises.has(s.id + ":" + i))
+    return `<article class="exercise-card panel exercise-done" id="exercise-${i}"><button class="exercise-summary" data-action="toggle-exercise" data-entry="${i}" aria-expanded="false"><span class="exercise-number" aria-hidden="true">✓</span><span><strong>${esc(entry.exerciseName)}</strong><small>${entry.sets.length} ${entry.sets.length === 1 ? "série" : "séries"} · ${esc(entry.sets.map((v) => setText(v, entry.type)).join(" · "))}</small></span><span aria-hidden="true">⌄</span></button></article>`;
   const last = previousEntry(entry, s);
-  return `<article class="exercise-card panel" id="exercise-${i}"><div class="exercise-head"><span class="exercise-number">${String(i + 1).padStart(2, "0")}</span><div><h3>${esc(entry.exerciseName)}</h3><p class="muted small">${esc(exercise.sets)} séries · ${esc(exercise.reps)}${exercise.rest ? " · " + esc(exercise.rest) : ""}</p></div></div>${exercise.notes ? `<details class="instructions"><summary>Orientações do exercício</summary><p>${esc(exercise.notes)}</p></details>` : ""}
-    <div class="set-list">${entry.sets.map((set, j) => `<div class="set-row ${set.done ? "done" : ""}" data-row="${i}-${j}"><span class="set-number">${j + 1}</span><div class="set-values">${entry.type === "forca" ? setInput(i, j, "reps", set.reps, "reps") + setInput(i, j, "weight", set.weight, "kg", "0.5") : entry.type === "tempo" ? setInput(i, j, "seconds", set.seconds, "segundos") : setInput(i, j, "minutes", set.minutes, "minutos", "0.1") + setInput(i, j, "distance", set.distance, "km · opcional", "0.01")}<span class="previous">Anterior: ${last?.sets[j] ? esc(setText(last.sets[j], entry.type)) : "sem registro"}</span></div><button class="check-set" data-action="check" data-entry="${i}" data-set="${j}" aria-label="${set.done ? "Desmarcar" : "Concluir"} série ${j + 1} de ${esc(entry.exerciseName)}" aria-pressed="${Boolean(set.done)}">✓</button></div>`).join("")}</div>
+  return `<article class="exercise-card panel" id="exercise-${i}"><div class="exercise-head"><span class="exercise-number">${String(i + 1).padStart(2, "0")}</span><div><h3>${esc(entry.exerciseName)}</h3><p class="muted small">${esc(exercise.sets)} séries · ${esc(exercise.reps)}${exercise.rest ? " · " + esc(exercise.rest) : ""}</p></div>${complete ? `<button class="text-button collapse-exercise" data-action="toggle-exercise" data-entry="${i}" aria-expanded="true">Recolher</button>` : ""}</div>${exercise.notes ? `<details class="instructions"><summary>Orientações do exercício</summary><p>${esc(exercise.notes)}</p></details>` : ""}
+    <div class="set-list">${entry.sets
+      .map((set, j) => {
+        const hint = last?.sets[j] || {};
+        return `<div class="set-row ${set.done ? "done" : ""}" data-row="${i}-${j}"><span class="set-number">${j + 1}</span><div class="set-values">${entry.type === "forca" ? setInput(i, j, "reps", set.reps, "reps", "1", hint.reps) + setInput(i, j, "weight", set.weight, "kg", "0.5", hint.weight) : entry.type === "tempo" ? setInput(i, j, "seconds", set.seconds, "segundos", "1", hint.seconds) : setInput(i, j, "minutes", set.minutes, "minutos", "0.1", hint.minutes) + setInput(i, j, "distance", set.distance, "km · opcional", "0.01")}<span class="previous">Anterior: ${last?.sets[j] ? esc(setText(last.sets[j], entry.type)) : "sem registro"}</span></div><button class="check-set" data-action="check" data-entry="${i}" data-set="${j}" aria-label="${set.done ? "Desmarcar" : "Concluir"} série ${j + 1} de ${esc(entry.exerciseName)}" aria-pressed="${Boolean(set.done)}">✓</button></div>`;
+      })
+      .join("")}</div>
     <div class="card-actions"><button class="text-button" data-action="add-set" data-entry="${i}">＋ Série</button><button class="text-button" data-action="copy-last" data-entry="${i}" ${!last ? "disabled" : ""}>Usar anterior</button><details class="series-menu"><summary aria-label="Mais opções de séries">•••</summary><div>${entry.sets.map((_, j) => `<button class="text-button" data-action="remove-set" data-entry="${i}" data-set="${j}">Remover série ${j + 1}</button>`).join("")}</div></details></div></article>`;
 }
 function updateProgress() {
@@ -327,26 +393,6 @@ function saveCardioForm() {
     toast("Cardio salvo no histórico.");
   }
 }
-function exerciseCatalog() {
-  const map = new Map();
-  data.cycles.forEach((c) =>
-    c.workouts.forEach((w) =>
-      w.exercises.forEach((e) =>
-        map.set(e.id + "|" + e.type, { id: e.id, name: e.name, type: e.type }),
-      ),
-    ),
-  );
-  data.sessions.forEach((s) =>
-    s.entries.forEach((e) => {
-      const key = e.exerciseId + "|" + e.type;
-      if (!map.has(key))
-        map.set(key, { id: e.exerciseId, name: e.exerciseName, type: e.type });
-    }),
-  );
-  return [...map.entries()].sort((a, b) =>
-    a[1].name.localeCompare(b[1].name, "pt-BR"),
-  );
-}
 function metricValue(entry) {
   if (entry.type === "tempo")
     return entry.sets.reduce((n, s) => n + (Number(s.seconds) || 0), 0);
@@ -414,13 +460,16 @@ function renderOverview() {
 }
 function renderProgress() {
   if (progressView === "general") return renderOverview();
-  const catalog = exerciseCatalog();
-  if (!catalog.some(([key]) => key === reportKey))
-    reportKey =
-      catalog.find(
-        ([, e]) => C.exerciseRecords(data, e.id, e.type).length,
-      )?.[0] || catalog[0]?.[0];
-  const e = catalog.find(([key]) => key === reportKey)?.[1];
+  const groups = C.exerciseOptions(data),
+    options = groups.flatMap((g) => g.items);
+  if (!options.some((item) => item.key === reportKey))
+    reportKey = options[0]?.key;
+  const e = options.find((item) => item.key === reportKey);
+  const repeated = new Set(
+    options
+      .map((item) => item.name)
+      .filter((name, i, all) => all.indexOf(name) !== i),
+  );
   if (!e) {
     $("main").innerHTML =
       progressHeader() +
@@ -455,7 +504,7 @@ function renderProgress() {
     distance: "km",
   }[reportMetric];
   $("main").innerHTML =
-    `${progressHeader()}<div class="panel report-filters"><label>Exercício<select id="report-exercise">${catalog.map(([key, item]) => `<option value="${esc(key)}" ${key === reportKey ? "selected" : ""}>${esc(item.name)} · ${typeNames[item.type]}</option>`).join("")}</select></label><div class="form-grid"><label>Período<select id="report-range">${[
+    `${progressHeader()}<div class="panel report-filters"><label>Exercício<select id="report-exercise">${groups.map((g) => `<optgroup label="${esc(g.label)}">${g.items.map((item) => `<option value="${esc(item.key)}" ${item.key === reportKey ? "selected" : ""}>${esc(item.name)}${repeated.has(item.name) ? " · " + typeNames[item.type] : ""}</option>`).join("")}</optgroup>`).join("")}</select></label><div class="form-grid"><label>Período<select id="report-range">${[
       ["30", "30 dias"],
       ["90", "90 dias"],
       ["365", "1 ano"],
@@ -527,12 +576,73 @@ function renderArchivedWorkouts() {
 }
 function settings() {
   const st = data.settings,
-    c = C.cycle(data);
+    c = C.cycle(data),
+    wakeSupported = "wakeLock" in navigator;
   openModal(
     "Ajustes e backup",
-    `<section class="settings-section"><h3>Do seu jeito</h3><label class="toggle-row"><span><strong>Timer de descanso</strong><small>Opcional para quando estiver sem o Garmin.</small></span><input id="setting-timer" type="checkbox" ${st.timer ? "checked" : ""} role="switch"></label><label>Descanso padrão em segundos<input id="setting-rest" type="number" min="5" max="900" value="${st.restSeconds}" inputmode="numeric"></label><p class="small muted">Ao concluir uma série, usa o intervalo do exercício. Mantenha o app aberto para acompanhar o alerta.</p><label>Meta de dias de treino por semana<input id="setting-goal" type="number" min="1" max="7" value="${st.weeklyGoal}" inputmode="numeric"></label></section><section class="settings-section"><h3>Organização da rotina</h3><label>Como sugerir o treino<select id="setting-mode"><option value="sequencia" ${st.scheduleMode === "sequencia" ? "selected" : ""}>Seguir a sequência das fichas</option><option value="semana" ${st.scheduleMode === "semana" ? "selected" : ""}>Definir por dia da semana</option></select></label><p class="small muted">Na sequência, o próximo treino avança quando você finaliza uma sessão. Nos dias fixos, a agenda abaixo define a sugestão.</p><div class="weekday-settings">${[1, 2, 3, 4, 5, 6, 0].map((day) => `<label>${names[day]}<select data-weekday="${day}"><option value="">Descanso</option>${c.workouts.map((w) => `<option value="${esc(w.id)}" ${st.weekdays[day] === w.id ? "selected" : ""}>${esc(w.name)}</option>`).join("")}</select></label>`).join("")}</div></section><section class="settings-section"><h3>Seus dados ficam com você</h3><p class="small muted">Tudo fica neste navegador. Exportar salva fichas, histórico e o treino em andamento. Para levar ao computador, importe o arquivo por lá. Não há sincronização automática.</p><p class="small muted" id="last-backup-status">Último backup exportado: ${data.lastBackupAt ? esc(new Date(data.lastBackupAt).toLocaleString("pt-BR")) : "ainda não exportado"}.</p><div class="button-stack"><button class="secondary" data-action="export-backup">↓ Exportar backup completo</button><button class="secondary" data-action="import-backup">↑ Restaurar backup</button><button class="text-button" data-action="recovery-backup">Baixar cópia anterior à última restauração</button></div><p class="small muted">Guarde o arquivo no iCloud Drive ou onde preferir, especialmente antes de limpar dados do navegador ou trocar de celular.</p></section><section class="settings-section"><button class="secondary wide" data-action="install">Adicionar à tela inicial</button><p class="small muted">Treino Tiago · versão 2.3 · uso local</p></section>`,
-    `<button class="primary wide" data-action="save-settings">Salvar ajustes</button>`,
+    `<div id="settings-form"><section class="settings-section"><h3>Do seu jeito</h3><label class="toggle-row"><span><strong>Timer de descanso</strong><small>Opcional para quando estiver sem o Garmin.</small></span><input id="setting-timer" type="checkbox" ${st.timer ? "checked" : ""} role="switch"></label><label class="toggle-row"><span><strong>Manter a tela ligada</strong><small>${wakeSupported ? "Só durante o treino em andamento, com o app aberto. Usa mais bateria." : "Este navegador não permite manter a tela ligada."}</small></span><input id="setting-awake" type="checkbox" ${st.keepAwake ? "checked" : ""} ${wakeSupported ? "" : "disabled"} role="switch"></label><label>Descanso padrão em segundos<input id="setting-rest" type="number" min="5" max="900" value="${st.restSeconds}" inputmode="numeric"></label><p class="small muted">Ao concluir uma série, usa o intervalo do exercício. Mantenha o app aberto para acompanhar o alerta.</p><label>Meta de dias de treino por semana<input id="setting-goal" type="number" min="1" max="7" value="${st.weeklyGoal}" inputmode="numeric"></label></section><section class="settings-section"><h3>Organização da rotina</h3><label>Como sugerir o treino<select id="setting-mode"><option value="sequencia" ${st.scheduleMode === "sequencia" ? "selected" : ""}>Seguir a sequência das fichas</option><option value="semana" ${st.scheduleMode === "semana" ? "selected" : ""}>Definir por dia da semana</option></select></label><p class="small muted">Na sequência, o próximo treino avança quando você finaliza uma sessão. Nos dias fixos, a agenda abaixo define a sugestão.</p><div class="weekday-settings">${[1, 2, 3, 4, 5, 6, 0].map((day) => `<label>${names[day]}<select data-weekday="${day}"><option value="">Descanso</option>${c.workouts.map((w) => `<option value="${esc(w.id)}" ${st.weekdays[day] === w.id ? "selected" : ""}>${esc(w.name)}</option>`).join("")}</select></label>`).join("")}</div></section><section class="settings-section"><h3>Seus dados ficam com você</h3><p class="small muted">Tudo fica neste navegador. Exportar salva fichas, histórico e o treino em andamento. Para levar ao computador, importe o arquivo por lá. Não há sincronização automática.</p><p class="small muted" id="last-backup-status">Último backup exportado: ${data.lastBackupAt ? esc(new Date(data.lastBackupAt).toLocaleString("pt-BR")) : "ainda não exportado"}.</p><div class="button-stack"><button class="secondary" data-action="export-backup">↓ Exportar backup completo</button><button class="secondary" data-action="import-backup">↑ Restaurar backup</button><button class="text-button" data-action="recovery-backup">Baixar cópia anterior à última restauração</button></div><p class="small muted">Guarde o arquivo no iCloud Drive ou onde preferir, especialmente antes de limpar dados do navegador ou trocar de celular.</p></section><section class="settings-section"><button class="secondary wide" data-action="install">Adicionar à tela inicial</button><p class="small muted">Treino Tiago · versão 2.4 · uso local</p></section></div>`,
+    `<span class="small muted" id="settings-status" role="status">As alterações são salvas automaticamente.</span><button class="primary" data-action="close-modal">Concluir</button>`,
   );
+}
+function readSettings() {
+  const st = data.settings;
+  let rest = Number($("setting-rest").value),
+    goal = Number($("setting-goal").value);
+  if (!Number.isFinite(rest) || rest < 5 || rest > 900) {
+    toast("Descanso padrão: use de 5 a 900 segundos. Valor anterior mantido.");
+    rest = st.restSeconds;
+    $("setting-rest").value = rest;
+  }
+  if (!Number.isInteger(goal) || goal < 1 || goal > 7) {
+    toast("Meta semanal: use de 1 a 7 dias. Valor anterior mantido.");
+    goal = st.weeklyGoal;
+    $("setting-goal").value = goal;
+  }
+  return {
+    ...st,
+    timer: $("setting-timer").checked,
+    keepAwake: $("setting-awake").checked,
+    restSeconds: rest,
+    weeklyGoal: goal,
+    scheduleMode: $("setting-mode").value,
+    weekdays: Object.fromEntries(
+      [...document.querySelectorAll("[data-weekday]")].map((el) => [
+        el.dataset.weekday,
+        el.value,
+      ]),
+    ),
+  };
+}
+function saveSettings() {
+  if (!$("settings-form")) return;
+  const next = readSettings(),
+    st = data.settings;
+  const routine = (s) =>
+    JSON.stringify([
+      s.scheduleMode,
+      Object.entries(s.weekdays || {})
+        .filter(([, id]) => id)
+        .sort(),
+    ]);
+  const routineChanged = routine(next) !== routine(st);
+  if (
+    !routineChanged &&
+    ["timer", "keepAwake", "restSeconds", "weeklyGoal"].every(
+      (k) => (next[k] || 0) === (st[k] || 0),
+    )
+  )
+    return;
+  if (
+    commit((d) => {
+      d.settings = next;
+      if (!next.timer) d.restEnd = null;
+    })
+  ) {
+    if (routineChanged) pickedWorkout = "";
+    render();
+    if ($("settings-status"))
+      $("settings-status").textContent = "Ajustes salvos ✓";
+  }
 }
 function editWorkout(workout) {
   editor = C.clone(workout);
@@ -643,6 +753,7 @@ function tick() {
 
 const actions = {
   "close-modal": () => {
+    saveSettings();
     $("modal").close();
   },
   settings: () => {
@@ -700,36 +811,43 @@ const actions = {
       j = Number(el.dataset.set),
       s = data.activeSession,
       entry = s.entries[i],
-      set = entry.sets[j];
-    if (!set.done) {
-      const error = C.validateSet(set, entry.type);
-      if (error) {
-        toast(error);
-        return;
-      }
-    }
+      done = !entry.sets[j].done,
+      suggestion = previousEntry(entry, s)?.sets[j];
     if (
-      commit((d) => {
-        d.activeSession.entries[i].sets[j].done = !set.done;
+      !commit((d) => {
+        const target = d.activeSession.entries[i];
+        if (!done) target.sets[j].done = false;
+        else {
+          const error = C.completeSet(target, j, suggestion);
+          if (error) throw new Error(error);
+        }
       })
-    ) {
-      const done = data.activeSession.entries[i].sets[j].done;
-      document
-        .querySelector(`[data-row="${i}-${j}"]`)
-        .classList.toggle("done", done);
-      el.setAttribute("aria-pressed", done);
-      el.setAttribute(
-        "aria-label",
-        `${done ? "Desmarcar" : "Concluir"} série ${j + 1} de ${entry.exerciseName}`,
+    )
+      return;
+    const complete =
+      done &&
+      !s.editing &&
+      data.activeSession.entries[i].sets.every((v) => v.done);
+    if (complete) expandedExercises.delete(s.id + ":" + i);
+    renderInPlace();
+    if (complete) scrollToNextExercise(i);
+    if (done && data.settings.timer && !s.editing)
+      startRest(
+        restSeconds(
+          s.workout.exercises.find((e) => e.id === entry.exerciseId) || {},
+        ),
       );
-      updateProgress();
-      if (done && data.settings.timer && !s.editing)
-        startRest(
-          restSeconds(
-            s.workout.exercises.find((e) => e.id === entry.exerciseId) || {},
-          ),
-        );
-    }
+  },
+  "toggle-exercise": (el) => {
+    const i = Number(el.dataset.entry),
+      key = data.activeSession.id + ":" + i,
+      opening = !expandedExercises.has(key);
+    if (opening) expandedExercises.add(key);
+    else expandedExercises.delete(key);
+    renderInPlace();
+    const card = $("exercise-" + i);
+    if (!opening && card.getBoundingClientRect().top < 0)
+      card.scrollIntoView({ block: "start" });
   },
   "add-set": (el) => {
     const i = Number(el.dataset.entry);
@@ -785,19 +903,14 @@ const actions = {
   },
   finish: () => {
     const s = data.activeSession,
-      pending = s.entries
-        .flatMap((e) => e.sets)
-        .filter(
-          (set) =>
-            !set.done &&
-            ["reps", "weight", "seconds", "minutes", "distance"].some(
-              (k) => set[k] !== "" && set[k] != null,
-            ),
-        );
+      sets = s.entries.flatMap((e) => e.sets),
+      done = sets.filter((set) => set.done).length,
+      missing = sets.length - done;
     if (
-      pending.length &&
+      done &&
+      missing &&
       !confirm(
-        `${pending.length} séries preenchidas ainda não foram marcadas. Finalizar apenas com as séries concluídas?`,
+        `${missing === 1 ? "Falta 1 série" : `Faltam ${missing} séries`} de ${sets.length}. ${s.editing ? "Salvar" : "Finalizar"} só com ${done === 1 ? "a série concluída" : `as ${done} concluídas`}? Séries não marcadas não são salvas.`,
       )
     )
       return;
@@ -936,41 +1049,6 @@ const actions = {
     ) {
       $("modal").close();
       go("hoje");
-    }
-  },
-  "save-settings": () => {
-    const rest = Number($("setting-rest").value),
-      goal = Number($("setting-goal").value);
-    if (
-      !Number.isFinite(rest) ||
-      rest < 5 ||
-      rest > 900 ||
-      !Number.isInteger(goal) ||
-      goal < 1 ||
-      goal > 7
-    )
-      return toast("Descanso: 5 a 900 segundos. Meta: 1 a 7 dias.");
-    if (
-      commit((d) => {
-        d.settings = {
-          timer: $("setting-timer").checked,
-          restSeconds: rest,
-          weeklyGoal: goal,
-          scheduleMode: $("setting-mode").value,
-          weekdays: Object.fromEntries(
-            [...document.querySelectorAll("[data-weekday]")].map((el) => [
-              el.dataset.weekday,
-              el.value,
-            ]),
-          ),
-        };
-        if (!d.settings.timer) d.restEnd = null;
-      })
-    ) {
-      $("modal").close();
-      pickedWorkout = "";
-      render();
-      toast("Ajustes salvos.");
     }
   },
   "timer-plus": () => {
@@ -1293,6 +1371,7 @@ document.addEventListener("click", async (event) => {
     go(t.dataset.tab);
     return;
   }
+  syncWakeLock();
   const el = event.target.closest("[data-action]");
   if (!el || el.disabled) return;
   try {
@@ -1312,6 +1391,7 @@ document.addEventListener("input", (event) => {
       commit((d) => {
         const set = d.activeSession.entries[i].sets[j];
         set[el.dataset.field] = el.value;
+        delete set.auto;
         if (!d.activeSession.editing) set.done = false;
       })
     ) {
@@ -1339,6 +1419,7 @@ document.addEventListener("submit", (event) => {
 });
 document.addEventListener("change", (event) => {
   const el = event.target;
+  if (el.closest("#settings-form")) saveSettings();
   if (el.id === "cardio-type") {
     const custom = el.value === "outro";
     $("cardio-other-label").hidden = !custom;
@@ -1420,6 +1501,7 @@ window.addEventListener("storage", (event) => {
   try {
     const updated = C.validateData(JSON.parse(event.newValue));
     data = updated;
+    $("modal").replaceChildren();
     if ($("modal").open) $("modal").close();
     editor = null;
     render();
@@ -1432,7 +1514,9 @@ window.addEventListener("storage", (event) => {
 });
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") tick();
+  syncWakeLock();
 });
+$("modal").addEventListener("close", saveSettings);
 if (data) render();
 setInterval(tick, 1000);
 if ("serviceWorker" in navigator)

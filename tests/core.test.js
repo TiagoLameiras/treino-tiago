@@ -337,6 +337,104 @@ test("finalização valida, salva só séries concluídas, avança sequência e 
   assert.equal(d.sessions[0].entries[0].sets[0].reps, 15);
   assert.equal(d.nextWorkoutId, "dia-2");
 });
+test("concluir série vazia usa o resultado anterior e preenche a próxima", () => {
+  const entry = {
+    type: "forca",
+    sets: [C.emptySet(), C.emptySet(), C.emptySet()],
+  };
+  assert.notEqual(C.completeSet(entry, 0, null), "");
+  assert.equal(entry.sets[0].done, false);
+  assert.equal(C.completeSet(entry, 0, { reps: 8, weight: 60 }), "");
+  assert.deepEqual(
+    [entry.sets[0].reps, entry.sets[0].weight, entry.sets[0].done],
+    [8, 60, true],
+  );
+  assert.deepEqual(
+    [entry.sets[1].reps, entry.sets[1].weight, entry.sets[1].done],
+    [8, 60, false],
+  );
+  assert.equal(entry.sets[1].auto, true);
+  entry.sets[1].weight = "62.5";
+  delete entry.sets[1].auto;
+  assert.equal(C.completeSet(entry, 1, { reps: 9, weight: 60 }), "");
+  assert.deepEqual([entry.sets[1].reps, entry.sets[1].weight], [8, "62.5"]);
+  assert.equal(entry.sets[1].auto, undefined);
+  assert.deepEqual([entry.sets[2].reps, entry.sets[2].weight], [8, "62.5"]);
+  entry.sets[1].done = false;
+  entry.sets[1].reps = "10";
+  assert.equal(C.completeSet(entry, 1, null), "");
+  assert.equal(entry.sets[2].reps, "10", "sugestão automática acompanha a correção");
+  entry.sets[2].reps = "6";
+  delete entry.sets[2].auto;
+  entry.sets[1].done = false;
+  assert.equal(C.completeSet(entry, 1, null), "");
+  assert.equal(entry.sets[2].reps, "6", "valor digitado não é sobrescrito");
+});
+test("série parcial completa só os campos vazios; tempo usa segundos anteriores", () => {
+  const forca = { type: "forca", sets: [{ ...C.emptySet(), weight: "70" }] };
+  assert.equal(C.completeSet(forca, 0, { reps: 6, weight: 60 }), "");
+  assert.deepEqual([forca.sets[0].reps, forca.sets[0].weight], [6, "70"]);
+  const tempo = { type: "tempo", sets: [C.emptySet(), C.emptySet()] };
+  assert.equal(C.completeSet(tempo, 0, { seconds: 45 }), "");
+  assert.equal(tempo.sets[0].seconds, 45);
+  assert.equal(tempo.sets[1].seconds, 45);
+  const cardio = { type: "cardio", sets: [C.emptySet()] };
+  assert.equal(C.completeSet(cardio, 0, { minutes: 20, distance: 3 }), "");
+  assert.deepEqual([cardio.sets[0].minutes, cardio.sets[0].distance], [20, ""]);
+});
+test("finalização não grava a marca de preenchimento automático", () => {
+  const d = base(),
+    w = C.cycle(d).workouts[1];
+  d.activeSession = C.startSession(d, w);
+  const entry = d.activeSession.entries.find((e) => e.type === "forca");
+  C.completeSet(entry, 0, { reps: 10, weight: 20 });
+  entry.sets[1].done = true;
+  const s = C.finish(d);
+  const saved = s.entries.find((e) => e.exerciseId === entry.exerciseId);
+  assert.equal(saved.sets.length, 2);
+  assert.ok(saved.sets.every((set) => !("auto" in set)));
+});
+test("lista de exercícios agrupa por treino, registros primeiro e antigos à parte", () => {
+  const d = base(),
+    plan = C.cycle(d).workouts,
+    first = plan[0].exercises[2],
+    second = plan[1].exercises[0];
+  const session = (date, entries, extra = {}) => ({
+    id: C.uid(),
+    date,
+    entries,
+    ...extra,
+  });
+  d.sessions.push(
+    session("2026-09-01", [
+      { exerciseId: second.id, exerciseName: second.name, type: second.type, sets: [] },
+      { exerciseId: "remada-antiga", exerciseName: "Remada antiga", type: "forca", sets: [] },
+    ]),
+    session("2026-09-02", [
+      { exerciseId: first.id, exerciseName: first.name, type: first.type, sets: [] },
+    ]),
+    session(
+      "2026-09-03",
+      [{ exerciseId: "cardio-avulso-boxe", exerciseName: "Boxe", type: "cardio", sets: [] }],
+      { kind: "cardio" },
+    ),
+    session("2099-01-01", [
+      { exerciseId: "futuro", exerciseName: "Futuro", type: "forca", sets: [] },
+    ]),
+  );
+  const groups = C.exerciseOptions(d, "2026-09-29");
+  assert.deepEqual(
+    groups.map((g) => g.label),
+    [plan[0].name, plan[1].name, "Cardio avulso", "Fora da ficha atual", "Ainda sem registros"],
+  );
+  assert.deepEqual(groups[0].items.map((e) => e.id), [first.id]);
+  assert.equal(groups[2].items[0].name, "Boxe");
+  assert.deepEqual(groups[3].items.map((e) => e.name), ["Remada antiga"]);
+  const keys = groups.flatMap((g) => g.items.map((e) => e.key));
+  assert.equal(new Set(keys).size, keys.length);
+  assert.ok(!keys.includes("futuro|forca"));
+  assert.ok(groups[4].items.every((e) => !("avulso" in e)));
+});
 test("validação de força, tempo e cardio", () => {
   for (const set of [
     { weight: 50, reps: "" },

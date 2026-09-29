@@ -486,11 +486,53 @@ details > summary::-webkit-details-marker {
 }
 .exercise-card {
   padding: 18px 16px;
+  scroll-margin-top: 16px;
 }
 .exercise-head {
   display: flex;
   gap: 8px;
   align-items: baseline;
+}
+.collapse-exercise {
+  margin-left: auto;
+  flex: 0 0 auto;
+}
+.exercise-card.exercise-done {
+  padding: 0;
+}
+.exercise-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 64px;
+  padding: 14px 16px;
+  background: transparent;
+  text-align: left;
+  border-radius: inherit;
+}
+.exercise-summary > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+.exercise-summary strong {
+  display: block;
+  font-size: 0.92rem;
+}
+.exercise-summary small {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  color: var(--muted);
+  margin-top: 3px;
+}
+.exercise-summary .exercise-number {
+  color: var(--green);
+  font-size: 1rem;
+}
+.exercise-summary > span:last-child {
+  color: var(--muted);
 }
 .exercise-head p {
   margin-top: 5px;
@@ -552,6 +594,10 @@ details > summary::-webkit-details-marker {
   font-size: 1.05rem;
   min-height: 46px;
   font-variant-numeric: tabular-nums;
+}
+.set-values input::placeholder {
+  color: #8d9e8d;
+  opacity: 1;
 }
 .previous {
   grid-column: 1/-1;
@@ -615,6 +661,7 @@ details > summary::-webkit-details-marker {
 }
 .session-note {
   margin: 24px 0;
+  scroll-margin-top: 16px;
 }
 .finish-bar {
   position: sticky;
@@ -994,6 +1041,12 @@ dialog::backdrop {
 .toggle-row small {
   display: block;
   margin-top: 5px;
+}
+.toggle-row + .toggle-row {
+  margin-top: 20px;
+}
+#settings-status {
+  align-self: center;
 }
 .weekday-settings {
   display: grid;
