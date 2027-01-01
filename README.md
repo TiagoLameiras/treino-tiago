@@ -84,3 +84,9 @@ node --test --test-isolation=none tests/core.test.js
 Os testes cobrem migração sem sobrescrita, datas locais, validação, maior carga, pausa, edição sem duplicação, histórico arquivado, novos ciclos, backup e importação do modelo. A interface foi verificada no Chrome em viewport de celular, com dados de teste no ambiente local. O funcionamento em um iPhone/Garmin real ainda deve ser conferido no aparelho de uso.
 
 Antes de publicar, valide o fluxo de atualização e migração. Nunca inclua backups pessoais ou dados reais de treino no repositório.
+
+## Divisão clássica (2.5)
+
+A ficha em `weekly-plan.js` usa o mesmo TXT do importador e funciona offline. A primeira abertura sem dados já segue os dias fixos de segunda a domingo. Em instalações com dados, **Hoje → Ativar divisão clássica** ou o mesmo botão em **Fichas** adiciona o ciclo uma única vez. Termine qualquer sessão aberta para ver o botão. A agenda passa a usar os sete dias ativos, incluindo o cardio de domingo. As demais preferências e o histórico permanecem.
+
+No domingo, use **Iniciar cardio** para registrar a caminhada. Use o registro avulso apenas para outra atividade. O TXT exportado contém os exercícios, mas uma importação manual segue a regra habitual de sequência. O plano original continua disponível em Fichas.

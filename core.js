@@ -308,7 +308,7 @@
       assert(Number.isFinite(data.restEnd), "Timer inválido.");
     return data;
   }
-  function load(storage, defaults) {
+  function load(storage, defaults, weeklyPlan) {
     const saved = storage.getItem(KEY);
     if (saved !== null) {
       const data = validateData(JSON.parse(saved));
@@ -321,6 +321,11 @@
       if (value !== null) old[k] = JSON.parse(value);
     }
     const data = migrate(old, defaults);
+    if (weeklyPlan && !Object.keys(old).length) {
+      // Só uma instalação vazia pode pular a confirmação.
+      data.cycles = [];
+      activateWeeklyPlan(data, weeklyPlan);
+    }
     data.backupReminderStartedAt = new Date().toISOString();
     validateData(data);
     return data;
@@ -729,6 +734,19 @@
     data.settings.weekdays = {};
     data.settings.scheduleMode = "sequencia";
   }
+  function activateWeeklyPlan(data, plan) {
+    assert(!data.cycles.some((c) => c.edition === plan.edition),
+      "Esta ficha já foi adicionada.");
+    const next = parsePlan(plan.text, data.cycles, data.sessions);
+    assert(next.workouts.length === 7, "A agenda precisa de sete dias.");
+    next.edition = plan.edition;
+    activateCycle(data, next);
+    data.settings.scheduleMode = "semana";
+    data.settings.weeklyGoal = 7; // A meta conta dias ativos, inclusive cardio.
+    next.workouts.forEach((w, i) => {
+      data.settings.weekdays[(i + 1) % 7] = w.id;
+    });
+  }
   function backupData(value, defaults) {
     if (value?.version === 2 && value?.app === "Treino Tiago")
       return validateData(clone(value.data));
@@ -777,6 +795,7 @@
     parsePlan,
     planText,
     activateCycle,
+    activateWeeklyPlan,
     backupData,
   };
 });

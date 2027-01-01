@@ -570,3 +570,64 @@ test("importação reaproveita ID de exercício customizado presente somente no 
   );
   assert.equal(c.workouts[0].exercises[0].id, "custom-uuid");
 });
+
+const weeklyPlan = require("../weekly-plan");
+test("instalação limpa abre a semana fixa, inclusive o cardio de domingo", () => {
+  const d = C.load({ getItem: () => null }, defaults, weeklyPlan);
+  assert.equal(d.cycles.length, 1);
+  assert.equal(d.settings.weeklyGoal, 7);
+  assert.equal(d.settings.scheduleMode, "semana");
+  const days = C.cycle(d).workouts;
+  assert.equal(days.length, 7);
+  days.forEach((w, i) => {
+    assert.equal(C.suggest(d, C.shiftDate("2027-01-04", i)), w);
+    assert.ok(w.exercises.length);
+    for (const e of w.exercises) {
+      assert.equal(e.type, i === 6 ? "cardio" : "forca");
+      assert.ok(e.notes && e.reps);
+    }
+  });
+  assert.equal(C.suggest(d, "2027-01-11"), days[0]);
+  d.activeSession = C.startSession(d, days[6], "2027-01-10");
+  Object.assign(d.activeSession.entries[0].sets[0], { done: true, minutes: 25 });
+  C.finish(d);
+  const stats = C.periodStats(d, "2027-01-10");
+  assert.equal(stats.cardios, 1);
+  assert.equal(stats.cardioMinutes, 25);
+  assert.equal(stats.workouts, 0);
+  assert.equal(stats.activeDays, 1);
+});
+test("nova semana preserva ciclo, histórico, preferências e vínculo dos exercícios", () => {
+  const d = base();
+  d.settings.timer = true;
+  const old = C.cycle(d);
+  old.workouts[0].exercises[0].name = "Supino reto com halteres";
+  const id = old.workouts[0].exercises[0].id;
+  d.activeSession = C.startSession(d, old.workouts[0]);
+  Object.assign(d.activeSession.entries[0].sets[0], { done: true, weight: 10, reps: 8 });
+  const before = C.clone(d);
+  assert.throws(() => C.activateWeeklyPlan(d, weeklyPlan), /andamento/);
+  assert.deepEqual(d, before);
+  C.finish(d);
+  const saved = C.clone(d);
+  const loaded = C.load({ getItem: () => JSON.stringify(d) }, defaults, weeklyPlan);
+  assert.equal(loaded.activeCycleId, old.id);
+  C.activateWeeklyPlan(loaded, weeklyPlan);
+  C.validateData(loaded);
+  assert.deepEqual(loaded.cycles[0], saved.cycles[0]);
+  assert.deepEqual(loaded.sessions, saved.sessions);
+  assert.equal(loaded.settings.timer, true);
+  assert.equal(C.cycle(loaded).workouts[0].exercises[1].id, id);
+  assert.throws(() => C.activateWeeklyPlan(loaded, weeklyPlan), /adicionada/);
+  assert.equal(loaded.cycles.length, 2);
+  const reloaded = C.load({ getItem: () => JSON.stringify(loaded) }, defaults, weeklyPlan);
+  assert.deepEqual(reloaded, loaded);
+});
+test("rascunho legado não recebe troca automática e a ficha exportada é válida", () => {
+  const d = C.load({ getItem: (key) => key.endsWith("draft.v1") ? "{}" : null }, defaults, weeklyPlan);
+  assert.equal(C.cycle(d).name, "Ficha original");
+  C.activateWeeklyPlan(d, weeklyPlan);
+  const c = C.cycle(d);
+  const copy = C.parsePlan(C.planText(c), d.cycles);
+  assert.deepEqual(copy.workouts.map(w => w.exercises), c.workouts.map(w => w.exercises));
+});
