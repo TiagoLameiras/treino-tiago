@@ -1535,3 +1535,5 @@ label {
 }
 .demo-tip { color: var(--text); border-left: 3px solid var(--green); background: var(--panel2); }
 .preview-exercise:has(.exercise-demo) p { padding-left: 0; }
+
+.demo-tip small { display: block; color: var(--green); margin-bottom: 5px; font-size: .75rem; font-weight: 600; }
