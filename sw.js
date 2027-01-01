@@ -1,13 +1,13 @@
-const CACHE = "treino-tiago-v2.5.0";
+const CACHE = "treino-tiago-v2.6.0";
 const ASSETS = [
   "./",
   "./index.html",
-  "./styles.css?v=2.5.0",
-  "./app.js?v=2.5.0",
-  "./weekly-plan.js?v=2.5.0",
-  "./core.js?v=2.5.0",
-  "./default-plan.js?v=2.5.0",
-  "./vendor/fflate.js?v=2.5.0",
+  "./styles.css?v=2.6.0",
+  "./app.js?v=2.6.0",
+  "./weekly-plan.js?v=2.6.0",
+  "./core.js?v=2.6.0",
+  "./default-plan.js?v=2.6.0",
+  "./vendor/fflate.js?v=2.6.0",
   "./manifest.webmanifest",
   "./icon.svg",
   "./icon-192.png",

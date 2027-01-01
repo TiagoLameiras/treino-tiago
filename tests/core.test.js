@@ -631,3 +631,27 @@ test("rascunho legado não recebe troca automática e a ficha exportada é váli
   const copy = C.parsePlan(C.planText(c), d.cycles);
   assert.deepEqual(copy.workouts.map(w => w.exercises), c.workouts.map(w => w.exercises));
 });
+
+test("revisão com quatro exercícios de peito e costas preserva a ficha anterior", () => {
+  const d = base();
+  const previous = C.cycle(d);
+  previous.edition = "classica-2027-01";
+  const snapshot = C.clone(previous);
+  C.activateWeeklyPlan(d, weeklyPlan);
+  assert.deepEqual(d.cycles[0], snapshot);
+  const days = C.cycle(d).workouts;
+  const sets = list => list.reduce((n, e) => n + C.countSets(e.sets), 0);
+  assert.deepEqual(days.slice(0, 6).map(w => sets(w.exercises)), [20, 14, 17, 21, 14, 17]);
+  for (const i of [0, 2, 3, 5]) {
+    const pattern = i === 0 || i === 3
+      ? /^(Supino|Flexão|Crossover|Crucifixo inclinado)/
+      : /^(Puxada|Remada|Pulldown)/;
+    const group = days[i].exercises.filter(e => pattern.test(e.name));
+    assert.equal(group.length, 4);
+    assert.equal(sets(group), 10);
+    assert.equal(group.filter(e => e.sets === "2").length, 2);
+  }
+  assert.equal(C.suggest(d, "2027-01-05"), days[1]);
+  assert.match(days[1].name, /Quadríceps/);
+  assert.match(days[4].name, /Posteriores/);
+});
