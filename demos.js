@@ -17,7 +17,7 @@ const exerciseDemos = {
   "remada-com-halteres-e-peito-apoiado": "Banco inclinado. Mantenha o peito apoiado ao puxar os halteres.",
   "pulldown-com-corda-ou-barra-reta": "Barra reta, palmas para baixo. Mantenha uma leve dobra nos cotovelos durante todo o arco.",
   "rosca-direta-com-barra-w": "Pegada com as palmas voltadas para cima nas curvas da barra W. Evite dobrar os punhos.",
-  "rosca-martelo-com-halteres-ou-corda": "Com halteres. As palmas ficam voltadas uma para a outra.",
+  "rosca-martelo-com-halteres-ou-corda": "Com halteres. Mantenha as palmas uma de frente para a outra e os punhos retos durante todo o movimento.",
   "crucifixo-invertido-no-cross-ou-banco-inclinado": "Com halteres no banco inclinado. Abra os braços até a linha do tronco.",
   "desenvolvimento-sentado-com-halteres-ou-barra": "Com halteres. Mantenha os punhos sobre os cotovelos e as costas no encosto.",
   "supino-unilateral-em-pe-no-cross": "Polia na altura do peito. Empurre com um braço sem girar o tronco.",

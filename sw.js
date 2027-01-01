@@ -1,15 +1,15 @@
-importScripts("./demos.js?v=2.7.1");
-const CACHE = "treino-tiago-v2.7.1";
+importScripts("./demos.js?v=2.7.2");
+const CACHE = "treino-tiago-v2.7.2";
 const ASSETS = [
   "./",
   "./index.html",
-  "./styles.css?v=2.7.1",
-  "./app.js?v=2.7.1",
-  "./demos.js?v=2.7.1",
-  "./weekly-plan.js?v=2.7.1",
-  "./core.js?v=2.7.1",
-  "./default-plan.js?v=2.7.1",
-  "./vendor/fflate.js?v=2.7.1",
+  "./styles.css?v=2.7.2",
+  "./app.js?v=2.7.2",
+  "./demos.js?v=2.7.2",
+  "./weekly-plan.js?v=2.7.2",
+  "./core.js?v=2.7.2",
+  "./default-plan.js?v=2.7.2",
+  "./vendor/fflate.js?v=2.7.2",
   "./manifest.webmanifest",
   "./icon.svg",
   "./icon-192.png",
@@ -20,7 +20,7 @@ const allowed = new Set(
   ASSETS.map((path) => new URL(path, self.registration.scope).href),
 );
 const demos = new Set(Object.keys(exerciseDemos).flatMap((key) =>
-  ["gif", "jpg"].map((ext) => new URL("./gifs/" + key + "." + ext + "?v=2.7.1", self.registration.scope).href),
+  ["gif", "jpg"].map((ext) => new URL("./gifs/" + key + "." + ext + "?v=2.7.2", self.registration.scope).href),
 ));
 // Uma imagem indisponível não impede a instalação da ficha ou o uso do histórico.
 async function cacheDemos() {
