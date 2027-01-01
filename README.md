@@ -92,3 +92,11 @@ A ficha em `weekly-plan.js` usa o mesmo TXT do importador e funciona offline. A 
 A edição 2.6 oferece quatro exercícios de peito às segundas e quintas e quatro de costas às quartas e sábados. Terça e sexta são os dois treinos de pernas. Mesmo quem ativou a edição 2.5 recebe a opção de adicionar a nova ficha.
 
 No domingo, use **Iniciar cardio** para registrar a caminhada. Use o registro avulso apenas para outra atividade. O TXT exportado contém os exercícios, mas uma importação manual segue a regra habitual de sequência. O plano original continua disponível em Fichas.
+
+## Demonstrações de execução (2.7)
+
+Em Hoje, abra um movimento em **O que vem pela frente**. Durante a sessão, toque em **Ver execução e orientações**. **Movimento** exibe o GIF em repetição. **Posições** compara dois quadros e é o padrão quando o aparelho pede movimento reduzido. Fechar as orientações retira a imagem. A ficha, as cargas e o timer continuam independentes dessa consulta.
+
+São 33 ilustrações 3D originais da ficha de seis dias. As ilustrações simplificam detalhes de pegada e postura e mostram uma das opções quando há variações. Confira as instruções escritas. A correspondência considera nome normalizado e tipo. Exercícios desconhecidos mantêm suas orientações em texto.
+
+O catálogo em `demos.js` associa cada nome normalizado à dica. Em `gifs/` ficam o GIF e o JPG de mesmo nome. A primeira abertura online prepara os arquivos em segundo plano (cerca de 8,7 MB), sem enviar registros. O armazenamento offline depende da conclusão dos downloads e da disponibilidade do cache no navegador. Para trocar arquivos, versionar novamente o cache em `sw.js`.

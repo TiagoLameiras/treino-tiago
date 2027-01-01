@@ -655,3 +655,22 @@ test("revisão com quatro exercícios de peito e costas preserva a ficha anterio
   assert.match(days[1].name, /Quadríceps/);
   assert.match(days[4].name, /Posteriores/);
 });
+
+test("cada exercício da semana tem GIF animado e comparação local", () => {
+  const fs = require("node:fs"), path = require("node:path");
+  const demos = require("../demos");
+  const entries = C.parsePlan(weeklyPlan.text).workouts.flatMap(w => w.exercises);
+  assert.deepEqual(new Set(Object.keys(demos)), new Set(entries.map(e => C.slug(e.name))));
+  for (const [id, tip] of Object.entries(demos)) {
+    assert.ok(tip.trim());
+    const dir = path.join(__dirname, "..", "gifs");
+    const gif = fs.readFileSync(path.join(dir, id + ".gif"));
+    const jpg = fs.readFileSync(path.join(dir, id + ".jpg"));
+    assert.equal(gif.toString("ascii", 0, 6), "GIF89a");
+    assert.ok(gif.includes("NETSCAPE2.0"), id);
+    const control = Buffer.from([0x21, 0xf9, 0x04]);
+    assert.ok(gif.lastIndexOf(control) > gif.indexOf(control), id);
+    assert.equal(jpg.readUInt16BE(0), 0xffd8);
+    assert.equal(jpg.readUInt16BE(jpg.length - 2), 0xffd9);
+  }
+});

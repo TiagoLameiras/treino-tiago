@@ -235,6 +235,71 @@ function weeklyOffer() {
     <button class="primary wide" data-action="activate-weekly">Ativar ficha de 4 exercícios</button>
   </aside>`;
 }
+// O nome acompanha a variação demonstrada. Um ID pode ser reutilizado ao editar uma ficha.
+function demoKey(exercise) {
+  if (typeof exerciseDemos === "undefined") return "";
+  const key = C.slug(exercise.name || "");
+  if (exercise.type !== (key === "caminhada-leve" ? "cardio" : "forca")) return "";
+  return Object.prototype.hasOwnProperty.call(exerciseDemos, key) ? key : "";
+}
+function demoHTML(key) {
+  if (!key) return "";
+  return `<div class="exercise-demo" data-demo="${key}">
+    <div class="demo-modes" role="group" aria-label="Forma de exibição">
+      <button type="button" data-action="demo-mode" data-mode="gif">▶ Movimento</button>
+      <button type="button" data-action="demo-mode" data-mode="jpg">Posições</button>
+    </div>
+    <div class="demo-image"></div>
+    <div class="demo-tip">${esc(exerciseDemos[key])}</div>
+  </div>`;
+}
+function showDemo(panel, mode) {
+  const key = panel.dataset.demo;
+  const frame = panel.querySelector(".demo-image");
+  const animated = mode === "gif";
+  const img = new Image();
+  img.alt = (animated ? "Demonstração em movimento. " : "Duas posições. ") + exerciseDemos[key];
+  img.width = animated ? 448 : 642;
+  img.height = animated ? 336 : 240;
+  img.onerror = () => {
+    if (img.parentNode !== frame) return;
+    frame.innerHTML = '<span role="status">Imagem indisponível. Confira as orientações abaixo ou tente de novo com internet.</span>';
+  };
+  panel.querySelectorAll("[data-mode]").forEach((b) =>
+    b.setAttribute("aria-pressed", String(b.dataset.mode === mode)),
+  );
+  frame.replaceChildren(img);
+  img.src = "gifs/" + key + "." + mode;
+}
+document.addEventListener("toggle", (event) => {
+  if (!(event.target instanceof HTMLDetailsElement)) return;
+  const panel = event.target.querySelector(":scope > .exercise-demo");
+  if (!panel) return;
+  if (!event.target.open) {
+    panel.querySelector(".demo-image").replaceChildren();
+    return;
+  }
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  showDemo(panel, reduced ? "jpg" : "gif");
+}, true);
+
+function previewExercise(e, i) {
+  const key = demoKey(e);
+  return `<details class="preview-exercise">
+    <summary><span class="exercise-number">${String(i + 1).padStart(2, "0")}</span>
+    <span><strong>${esc(e.name)}</strong><small>${esc(e.sets)} ${Number(e.sets) === 1 ? "série" : "séries"} · ${esc(e.reps)}${e.rest ? " · " + esc(e.rest) : ""}</small>
+    ${key ? '<span class="demo-link">▶ Ver execução</span>' : ""}</span><span aria-hidden="true">⌄</span></summary>
+    ${demoHTML(key)}<p>${esc(e.notes || "Sem observações.")}</p>
+  </details>`;
+}
+function exerciseInstructions(exercise) {
+  const key = demoKey(exercise);
+  if (!key && !exercise.notes) return "";
+  return `<details class="instructions${key ? " with-demo" : ""}">
+    <summary>${key ? "Ver execução e orientações" : "Orientações do exercício"}</summary>
+    ${demoHTML(key)}${exercise.notes ? "<p>" + esc(exercise.notes) + "</p>" : ""}
+  </details>`;
+}
 function renderToday() {
   const c = C.cycle(data),
     s = data.activeSession;
@@ -258,7 +323,7 @@ function renderToday() {
         ? todaySummaryHTML() + sessionHTML(s)
         : `<section class="hero panel"><div class="row"><span class="pill">${workout !== suggested ? "Escolha manual" : data.settings.scheduleMode === "sequencia" ? "Próximo da sequência" : "Programado para hoje"}</span><span class="muted small">${esc(c.name)}</span></div><h2>${esc(workout?.name || "Dia de descanso")}</h2><p>${esc(workout?.goal || "Um intervalo também faz parte da rotina. Se quiser treinar hoje, escolha uma ficha abaixo.")}</p>${guide}<div class="hero-meta"><span>${cardioOnly ? "Cardio" : (workout?.exercises.length || 0) + " exercícios"}</span><span>${cardioOnly ? esc(workout.exercises[0].reps) : (workout ? workout.exercises.reduce((n, e) => n + C.countSets(e.sets), 0) : 0) + " séries previstas"}</span></div><label class="sr-only" for="workout-choice">Escolher treino</label><select id="workout-choice"><option value="" ${!workout ? "selected" : ""}>Escolha um treino</option>${c.workouts.map((w) => `<option value="${esc(w.id)}" ${workout?.id === w.id ? "selected" : ""}>${esc(w.name)}</option>`).join("")}</select><button class="primary wide" data-action="start" data-id="${esc(workout?.id || "")}" ${!workout ? "disabled" : ""}>${workout?.exercises.length === 0 ? "Registrar descanso" : cardioOnly ? "Iniciar cardio" : "Iniciar treino"} <span aria-hidden="true">→</span></button><button class="secondary wide cardio-button" data-action="cardio">${cardioOnly ? "＋ Outro cardio avulso" : "＋ Registrar cardio"}</button></section>
     ${todaySummaryHTML()}<div class="summary-grid"><div class="panel stat"><span>Na semana</span><strong>${count}<small> / ${data.settings.weeklyGoal} dias</small></strong><div class="progress-track"><i style="width:${Math.min(100, (count / data.settings.weeklyGoal) * 100)}%"></i></div></div><div class="panel stat recent-stat"><span>Últimos 30 dias</span><strong>${recent.current.activeDays}<small> dias ativos</small></strong><p class="small muted">${comparisonText(recent.current.activeDays, recent.previous.activeDays, "dias", recent.previous.records)}</p><p class="small muted">${recent.current.workouts} treinos · ${recent.current.cardios} cardios</p><button class="text-button" data-tab="historico">Ver histórico ↗</button></div></div>
-    ${backupNoticeHTML()}${workout ? `<section><div class="section-title"><h2>O que vem pela frente</h2><span>${workout.exercises.length} ${workout.exercises.length === 1 ? "exercício" : "exercícios"}</span></div><div class="preview-list">${workout.exercises.map((e, i) => `<details class="preview-exercise"><summary><span class="exercise-number">${String(i + 1).padStart(2, "0")}</span><span><strong>${esc(e.name)}</strong><small>${esc(e.sets)} ${Number(e.sets) === 1 ? "série" : "séries"} · ${esc(e.reps)}${e.rest ? " · " + esc(e.rest) : ""}</small></span><span aria-hidden="true">⌄</span></summary><p>${esc(e.notes || "Sem observações.")}</p></details>`).join("") || '<p class="muted">Sem exercícios programados. Registre este dia como descanso.</p>'}</div></section>` : ""}`
+    ${backupNoticeHTML()}${workout ? `<section><div class="section-title"><h2>O que vem pela frente</h2><span>${workout.exercises.length} ${workout.exercises.length === 1 ? "exercício" : "exercícios"}</span></div><div class="preview-list">${workout.exercises.map(previewExercise).join("") || '<p class="muted">Sem exercícios programados. Registre este dia como descanso.</p>'}</div></section>` : ""}`
     }`;
 }
 function previousEntry(entry, session) {
@@ -303,7 +368,7 @@ function exerciseHTML(entry, i, s) {
   if (complete && !expandedExercises.has(s.id + ":" + i))
     return `<article class="exercise-card panel exercise-done" id="exercise-${i}"><button class="exercise-summary" data-action="toggle-exercise" data-entry="${i}" aria-expanded="false"><span class="exercise-number" aria-hidden="true">✓</span><span><strong>${esc(entry.exerciseName)}</strong><small>${entry.sets.length} ${entry.sets.length === 1 ? "série" : "séries"} · ${esc(entry.sets.map((v) => setText(v, entry.type)).join(" · "))}</small></span><span aria-hidden="true">⌄</span></button></article>`;
   const last = previousEntry(entry, s);
-  return `<article class="exercise-card panel" id="exercise-${i}"><div class="exercise-head"><span class="exercise-number">${String(i + 1).padStart(2, "0")}</span><div><h3>${esc(entry.exerciseName)}</h3><p class="muted small">${esc(exercise.sets)} ${Number(exercise.sets) === 1 ? "série" : "séries"} · ${esc(exercise.reps)}${exercise.rest ? " · " + esc(exercise.rest) : ""}</p></div>${complete ? `<button class="text-button collapse-exercise" data-action="toggle-exercise" data-entry="${i}" aria-expanded="true">Recolher</button>` : ""}</div>${exercise.notes ? `<details class="instructions"><summary>Orientações do exercício</summary><p>${esc(exercise.notes)}</p></details>` : ""}
+  return `<article class="exercise-card panel" id="exercise-${i}"><div class="exercise-head"><span class="exercise-number">${String(i + 1).padStart(2, "0")}</span><div><h3>${esc(entry.exerciseName)}</h3><p class="muted small">${esc(exercise.sets)} ${Number(exercise.sets) === 1 ? "série" : "séries"} · ${esc(exercise.reps)}${exercise.rest ? " · " + esc(exercise.rest) : ""}</p></div>${complete ? `<button class="text-button collapse-exercise" data-action="toggle-exercise" data-entry="${i}" aria-expanded="true">Recolher</button>` : ""}</div>${exerciseInstructions(exercise)}
     <div class="set-list">${entry.sets
       .map((set, j) => {
         const hint = last?.sets[j] || {};
@@ -595,7 +660,7 @@ function settings() {
     wakeSupported = "wakeLock" in navigator;
   openModal(
     "Ajustes e backup",
-    `<div id="settings-form"><section class="settings-section"><h3>Do seu jeito</h3><label class="toggle-row"><span><strong>Timer de descanso</strong><small>Opcional para quando estiver sem o Garmin.</small></span><input id="setting-timer" type="checkbox" ${st.timer ? "checked" : ""} role="switch"></label><label class="toggle-row"><span><strong>Manter a tela ligada</strong><small>${wakeSupported ? "Só durante o treino em andamento, com o app aberto. Usa mais bateria." : "Este navegador não permite manter a tela ligada."}</small></span><input id="setting-awake" type="checkbox" ${st.keepAwake ? "checked" : ""} ${wakeSupported ? "" : "disabled"} role="switch"></label><label>Descanso padrão em segundos<input id="setting-rest" type="number" min="5" max="900" value="${st.restSeconds}" inputmode="numeric"></label><p class="small muted">Ao concluir uma série, usa o intervalo do exercício. Mantenha o app aberto para acompanhar o alerta.</p><label>Meta de dias de treino por semana<input id="setting-goal" type="number" min="1" max="7" value="${st.weeklyGoal}" inputmode="numeric"></label></section><section class="settings-section"><h3>Organização da rotina</h3><label>Como sugerir o treino<select id="setting-mode"><option value="sequencia" ${st.scheduleMode === "sequencia" ? "selected" : ""}>Seguir a sequência das fichas</option><option value="semana" ${st.scheduleMode === "semana" ? "selected" : ""}>Definir por dia da semana</option></select></label><p class="small muted">Na sequência, o próximo treino avança quando você finaliza uma sessão. Nos dias fixos, a agenda abaixo define a sugestão.</p><div class="weekday-settings">${[1, 2, 3, 4, 5, 6, 0].map((day) => `<label>${names[day]}<select data-weekday="${day}"><option value="">Descanso</option>${c.workouts.map((w) => `<option value="${esc(w.id)}" ${st.weekdays[day] === w.id ? "selected" : ""}>${esc(w.name)}</option>`).join("")}</select></label>`).join("")}</div></section><section class="settings-section"><h3>Seus dados ficam com você</h3><p class="small muted">Tudo fica neste navegador. Exportar salva fichas, histórico e o treino em andamento. Para levar ao computador, importe o arquivo por lá. Não há sincronização automática.</p><p class="small muted" id="last-backup-status">Último backup exportado: ${data.lastBackupAt ? esc(new Date(data.lastBackupAt).toLocaleString("pt-BR")) : "ainda não exportado"}.</p><div class="button-stack"><button class="secondary" data-action="export-backup">↓ Exportar backup completo</button><button class="secondary" data-action="import-backup">↑ Restaurar backup</button><button class="text-button" data-action="recovery-backup">Baixar cópia anterior à última restauração</button></div><p class="small muted">Guarde o arquivo no iCloud Drive ou onde preferir, especialmente antes de limpar dados do navegador ou trocar de celular.</p></section><section class="settings-section"><button class="secondary wide" data-action="install">Adicionar à tela inicial</button><p class="small muted">Treino Tiago · versão 2.6 · uso local</p></section></div>`,
+    `<div id="settings-form"><section class="settings-section"><h3>Do seu jeito</h3><label class="toggle-row"><span><strong>Timer de descanso</strong><small>Opcional para quando estiver sem o Garmin.</small></span><input id="setting-timer" type="checkbox" ${st.timer ? "checked" : ""} role="switch"></label><label class="toggle-row"><span><strong>Manter a tela ligada</strong><small>${wakeSupported ? "Só durante o treino em andamento, com o app aberto. Usa mais bateria." : "Este navegador não permite manter a tela ligada."}</small></span><input id="setting-awake" type="checkbox" ${st.keepAwake ? "checked" : ""} ${wakeSupported ? "" : "disabled"} role="switch"></label><label>Descanso padrão em segundos<input id="setting-rest" type="number" min="5" max="900" value="${st.restSeconds}" inputmode="numeric"></label><p class="small muted">Ao concluir uma série, usa o intervalo do exercício. Mantenha o app aberto para acompanhar o alerta.</p><label>Meta de dias de treino por semana<input id="setting-goal" type="number" min="1" max="7" value="${st.weeklyGoal}" inputmode="numeric"></label></section><section class="settings-section"><h3>Organização da rotina</h3><label>Como sugerir o treino<select id="setting-mode"><option value="sequencia" ${st.scheduleMode === "sequencia" ? "selected" : ""}>Seguir a sequência das fichas</option><option value="semana" ${st.scheduleMode === "semana" ? "selected" : ""}>Definir por dia da semana</option></select></label><p class="small muted">Na sequência, o próximo treino avança quando você finaliza uma sessão. Nos dias fixos, a agenda abaixo define a sugestão.</p><div class="weekday-settings">${[1, 2, 3, 4, 5, 6, 0].map((day) => `<label>${names[day]}<select data-weekday="${day}"><option value="">Descanso</option>${c.workouts.map((w) => `<option value="${esc(w.id)}" ${st.weekdays[day] === w.id ? "selected" : ""}>${esc(w.name)}</option>`).join("")}</select></label>`).join("")}</div></section><section class="settings-section"><h3>Seus dados ficam com você</h3><p class="small muted">Tudo fica neste navegador. Exportar salva fichas, histórico e o treino em andamento. Para levar ao computador, importe o arquivo por lá. Não há sincronização automática.</p><p class="small muted" id="last-backup-status">Último backup exportado: ${data.lastBackupAt ? esc(new Date(data.lastBackupAt).toLocaleString("pt-BR")) : "ainda não exportado"}.</p><div class="button-stack"><button class="secondary" data-action="export-backup">↓ Exportar backup completo</button><button class="secondary" data-action="import-backup">↑ Restaurar backup</button><button class="text-button" data-action="recovery-backup">Baixar cópia anterior à última restauração</button></div><p class="small muted">Guarde o arquivo no iCloud Drive ou onde preferir, especialmente antes de limpar dados do navegador ou trocar de celular.</p></section><section class="settings-section"><button class="secondary wide" data-action="install">Adicionar à tela inicial</button><p class="small muted">Treino Tiago · versão 2.7 · uso local</p></section></div>`,
     `<span class="small muted" id="settings-status" role="status">As alterações são salvas automaticamente.</span><button class="primary" data-action="close-modal">Concluir</button>`,
   );
 }
@@ -773,6 +838,7 @@ function tick() {
 }
 
 const actions = {
+  "demo-mode": (el) => showDemo(el.closest(".exercise-demo"), el.dataset.mode),
   "close-modal": () => {
     saveSettings();
     $("modal").close();
@@ -1548,6 +1614,12 @@ $("modal").addEventListener("close", saveSettings);
 if (data) render();
 setInterval(tick, 1000);
 if ("serviceWorker" in navigator)
-  navigator.serviceWorker.register("./sw.js").catch(() => {
+  navigator.serviceWorker.register("./sw.js").then(async () => {
+    const prepare = () => navigator.serviceWorker.controller?.postMessage("prepare-demos");
+    navigator.serviceWorker.addEventListener("controllerchange", prepare);
+    window.addEventListener("online", prepare);
+    await navigator.serviceWorker.ready;
+    prepare();
+  }).catch(() => {
     toast("O uso offline não pôde ser preparado. Tente novamente com conexão.");
   });

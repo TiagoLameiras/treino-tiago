@@ -1481,3 +1481,57 @@ dialog::backdrop {
 label {
   font-size: 0.82rem;
 }
+
+/* Demonstrações sob demanda na prévia e durante a sessão */
+.demo-link {
+  display: block;
+  color: var(--green);
+  font-size: .77rem;
+  font-weight: 600;
+  margin-top: 6px;
+}
+.preview-exercise[open] .demo-link { display: none; }
+.preview-exercise[open] summary > span:last-child { transform: rotate(180deg); }
+.instructions.with-demo summary {
+  color: var(--green);
+  font-weight: 600;
+  min-height: 42px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.instructions.with-demo:not([open]) summary:before { content: "▶"; font-size: .76em; }
+.exercise-demo {
+  background: #132020;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  overflow: hidden;
+  margin: 0 0 12px;
+}
+.demo-modes {
+  display: flex;
+  padding: 5px;
+  gap: 4px;
+  background: #0e1614;
+}
+.demo-modes button {
+  color: var(--muted);
+  min-height: 42px;
+  flex: 1;
+  padding: 3px;
+  font-size: .8rem;
+  font-weight: 600;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+}
+.demo-modes button[aria-pressed="true"] { color: var(--green); background: #263c2a; }
+.demo-image img { display: block; width: 100%; height: auto; }
+.demo-tip, .demo-image span {
+  display: block;
+  font-size: .81rem;
+  line-height: 1.5;
+  padding: 12px 14px;
+}
+.demo-tip { color: var(--text); border-left: 3px solid var(--green); background: var(--panel2); }
+.preview-exercise:has(.exercise-demo) p { padding-left: 0; }
